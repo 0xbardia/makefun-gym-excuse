@@ -24,6 +24,20 @@ if (EXCUSE.length < 1 || EXCUSE.length > 120 || EXCUSE.trim() === "") {
 if (EXCUSE.includes("\n") || EXCUSE.includes("\r")) {
   throw new Error("Excuse must be a single line");
 }
+// The gate counts characters, but the file is bytes: reject anything
+// that could smuggle in invisible or control characters, and reject
+// leading/trailing whitespace, so the file holds exactly the excuse.
+for (const ch of EXCUSE) {
+  const code = ch.codePointAt(0)!;
+  if (code < 0x20 || code === 0x7f) {
+    throw new Error(
+      `Excuse must not contain control characters, got U+${code.toString(16).padStart(4, "0")}`,
+    );
+  }
+}
+if (EXCUSE !== EXCUSE.trim()) {
+  throw new Error("Excuse must not start or end with whitespace");
+}
 
 mkdirSync(OUTPUT_DIR, { recursive: true });
 
@@ -36,6 +50,15 @@ renameSync(tmpPath, OUTPUT_PATH);
 const written = readFileSync(OUTPUT_PATH, "utf8");
 if (written !== EXCUSE) {
   throw new Error("Verification failed: /output/entry.txt does not match");
+}
+// Byte-length check as well as string equality: the gate counts
+// characters, the file is bytes, and the two must agree exactly.
+const writtenBytes = Buffer.byteLength(written, "utf8");
+const expectedBytes = Buffer.byteLength(EXCUSE, "utf8");
+if (writtenBytes !== expectedBytes) {
+  throw new Error(
+    `Verification failed: wrote ${writtenBytes} bytes, expected ${expectedBytes}`,
+  );
 }
 
 console.log(`Wrote ${written.length}-character entry to ${OUTPUT_PATH}`);
